@@ -56,20 +56,36 @@ export function createRenderer(canvas) {
         if (v > 1.12) continue;
         if (v > 1) t.fillStyle = 'rgba(125, 211, 252, 0.55)';
         else if (v > 0.78) t.fillStyle = '#e7c989';
-        else t.fillStyle = (gx + gy) % 2 === 0 ? '#65a30d' : '#5d9c0b';
+        else t.fillStyle = (gx + gy) % 2 === 0 ? '#b08a58' : '#a37e4e';
         t.fillRect(gx * cell, gy * cell, cell, cell);
       }
     }
-    // Jungle patches (darker green blobs on grass).
+    // Jungle patches: deep-green foliage clusters on the brown earth,
+    // with a dark outline and lighter leaf speckles so they read as
+    // foliage, not flat vague blobs.
     for (let i = 0; i < 46; i += 1) {
       const x = 150 + rng() * (WORLD_W - 300);
       const y = 150 + rng() * (WORLD_H - 300);
       if (zoneAt(x, y) !== 'grass') continue;
       const r = 40 + rng() * 90;
-      t.fillStyle = 'rgba(22, 101, 52, 0.5)';
+      const rot = rng() * 3;
+      t.fillStyle = '#14532d';
       t.beginPath();
-      t.ellipse(x, y, r, r * 0.7, rng() * 3, 0, Math.PI * 2);
+      t.ellipse(x, y, r, r * 0.7, rot, 0, Math.PI * 2);
       t.fill();
+      t.strokeStyle = '#052e16';
+      t.lineWidth = 3;
+      t.beginPath();
+      t.ellipse(x, y, r, r * 0.7, rot, 0, Math.PI * 2);
+      t.stroke();
+      for (let d = 0; d < 16; d += 1) {
+        const a = rng() * Math.PI * 2;
+        const rr = Math.sqrt(rng());
+        const lx = x + Math.cos(a) * rr * r * 0.88;
+        const ly = y + Math.sin(a) * rr * r * 0.6;
+        t.fillStyle = d % 3 === 0 ? '#4ade80' : (d % 3 === 1 ? '#22c55e' : '#166534');
+        t.beginPath(); t.arc(lx, ly, 3 + rng() * 3, 0, Math.PI * 2); t.fill();
+      }
     }
     // Sand speckles and grass tufts.
     for (let i = 0; i < 2600; i += 1) {
@@ -77,8 +93,20 @@ export function createRenderer(canvas) {
       const y = rng() * WORLD_H;
       const z = zoneAt(x, y);
       if (z === 'sea') continue;
-      t.fillStyle = z === 'sand' ? 'rgba(120, 90, 40, 0.35)' : 'rgba(30, 80, 20, 0.4)';
-      t.fillRect(x, y, 2, 2);
+      if (z === 'sand') {
+        t.fillStyle = 'rgba(120, 90, 40, 0.35)';
+        t.fillRect(x, y, 2, 2);
+      } else {
+        // Grass tuft: three short olive strokes, clearly different from
+        // the brown ground and the deep-green bushes.
+        t.strokeStyle = 'rgba(124, 138, 63, 0.6)';
+        t.lineWidth = 1.5;
+        t.beginPath();
+        t.moveTo(x, y); t.lineTo(x - 2, y - 4);
+        t.moveTo(x + 2, y); t.lineTo(x + 2, y - 5);
+        t.moveTo(x + 4, y); t.lineTo(x + 6, y - 4);
+        t.stroke();
+      }
     }
     // Wave arcs on the sand edge.
     t.strokeStyle = 'rgba(255, 255, 255, 0.35)';
@@ -106,14 +134,27 @@ export function createRenderer(canvas) {
     t.moveTo(0, 0);
     t.quadraticCurveTo(6, -26, 2, -48);
     t.stroke();
-    t.fillStyle = '#16a34a';
     for (let i = 0; i < 6; i += 1) {
       const a = (i / 6) * Math.PI * 2 + 0.4;
+      const tipX = 2 + Math.cos(a) * 42;
+      const tipY = -48 + Math.sin(a) * 42 + 14;
       t.beginPath();
       t.moveTo(2, -48);
-      t.quadraticCurveTo(2 + Math.cos(a) * 26, -48 + Math.sin(a) * 26 - 8, 2 + Math.cos(a) * 42, -48 + Math.sin(a) * 42 + 14);
+      t.quadraticCurveTo(2 + Math.cos(a) * 26, -48 + Math.sin(a) * 26 - 8, tipX, tipY);
       t.quadraticCurveTo(2 + Math.cos(a) * 26, -48 + Math.sin(a) * 26 + 6, 2, -48);
+      // Dark outline so each frond reads against the ground.
+      t.strokeStyle = '#14532d';
+      t.lineWidth = 3;
+      t.stroke();
+      t.fillStyle = '#16a34a';
       t.fill();
+      // Light midrib highlight.
+      t.strokeStyle = '#4ade80';
+      t.lineWidth = 1.5;
+      t.beginPath();
+      t.moveTo(2, -48);
+      t.lineTo(tipX, tipY);
+      t.stroke();
     }
     if (hasCoconut) {
       t.fillStyle = '#78350f';
@@ -124,10 +165,20 @@ export function createRenderer(canvas) {
   }
 
   function drawBush(t, x, y, fruit) {
-    t.fillStyle = '#166534';
-    t.beginPath(); t.arc(x - 12, y - 4, 14, 0, Math.PI * 2); t.fill();
-    t.beginPath(); t.arc(x + 10, y - 6, 15, 0, Math.PI * 2); t.fill();
-    t.beginPath(); t.arc(x, y - 14, 14, 0, Math.PI * 2); t.fill();
+    // Deep saturated green with a dark outline and lighter leaf dots, so
+    // the bush reads as foliage against the brown ground.
+    const blobs = [[-12, -4, 14], [10, -6, 15], [0, -14, 14]];
+    for (const [bx, by, br] of blobs) {
+      t.fillStyle = '#15803d';
+      t.beginPath(); t.arc(x + bx, y + by, br, 0, Math.PI * 2); t.fill();
+      t.strokeStyle = '#052e16';
+      t.lineWidth = 2;
+      t.stroke();
+    }
+    t.fillStyle = '#4ade80';
+    for (const [lx, ly] of [[-16, -10], [4, -18], [14, -2], [-4, -6], [8, -12]]) {
+      t.beginPath(); t.arc(x + lx, y + ly, 3, 0, Math.PI * 2); t.fill();
+    }
     t.fillStyle = '#ef4444';
     for (let i = 0; i < fruit; i += 1) {
       t.beginPath();
